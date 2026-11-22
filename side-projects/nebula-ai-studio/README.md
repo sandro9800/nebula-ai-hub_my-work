@@ -23,7 +23,19 @@ cp .env.example .env   # or enter keys in the Settings page
 python app.py
 ```
 
+## Terminal version
+```bash
+python cli.py                    # interactive chat (colors, streaming, history)
+python cli.py -c                 # continue the latest chat
+python cli.py "your question"    # one-shot answer
+cat main.py | python cli.py "review this code"
+```
+Inside the terminal app, type `/help`. Highlights: `/provider`, `/model`, `/persona`, `/temp`, `/chats` + `/load`,
+`/file <path>`, `/code` + `/savecode`, `/retry`, `/export`, `/image`, `/enhance`, `/style`, `/gallery`, `/view`, `/setkey`.
+The terminal and GUI versions share the same chats, images, settings and keys.
+
 ## Files
+- `cli.py` - the terminal version
 - `app.py` - the GUI (customtkinter)
 - `core.py` - providers, streaming, storage, image generation (no GUI code)
 
