@@ -1,26 +1,35 @@
+version: '3.8'
+
 services:
+  api:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-change-in-production}
+      - OLLAMA_URL=http://ollama:11434/api/generate
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2}
+      - KNOWLEDGE_DB=/data/knowledge.db
+    volumes:
+      - knowledge_data:/data
+      - ./uploads:/app/uploads
+    depends_on:
+      - ollama
+
   ollama:
     image: ollama/ollama:latest
     ports:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-    restart: unless-stopped
-
-  backend:
-    build: .
-    ports:
-      - "5000:5000"
-    environment:
-      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434/api/generate}
-      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.2}
-      - SECRET_KEY=${SECRET_KEY:-dev-secret-change-in-production}
-    depends_on:
-      - ollama
-    restart: unless-stopped
-    volumes:
-      - kb_data:/app/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
 volumes:
+  knowledge_data:
   ollama_data:
-  kb_data:

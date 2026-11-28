@@ -10,12 +10,12 @@ from typing import Optional
 from flask import Flask, render_template, request, jsonify, session
 from flask_cors import CORS
 
-from kb import KnowledgeBase
+from kb.core import KnowledgeBase
 
 DEFAULT_SECRET = "dev-secret-change-in-production"
 UPLOAD_DIR = Path("uploads")
 
-app = Flask(__name__, template_folder="templates")
+app = Flask(__name__, template_folder="../templates")
 app.secret_key = os.environ.get("SECRET_KEY", DEFAULT_SECRET)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB per upload
 app.config["SESSION_COOKIE_HTTPONLY"] = True
@@ -24,8 +24,6 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 if app.secret_key == DEFAULT_SECRET:
     print("WARNING: using the default SECRET_KEY. Set SECRET_KEY before deploying.")
 
-# Only the listed origins may call the API with the login cookie.
-# (The Vite dev server proxies /api, so the default is enough for local work.)
 ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
@@ -41,13 +39,10 @@ def current_user_id() -> Optional[int]:
 
 
 def clean(value) -> str:
-    """Strip a JSON/form value; anything that is not text becomes an empty string."""
     return value.strip() if isinstance(value, str) else ""
 
 
-# ------------------------------------------------------------------
 # Auth
-# ------------------------------------------------------------------
 @app.route("/api/auth/register", methods=["POST"])
 def register():
     data = request.get_json(silent=True) or {}
@@ -93,12 +88,10 @@ def me():
     uid = current_user_id()
     if not uid:
         return jsonify({"authenticated": False}), 401
-    return jsonify({"authenticated": True, "user_id": uid, "username": session.get("username")})
+    return jsonify({"authenticated": True, "user_id": uid, "username": session.get("username", "")})
 
 
-# ------------------------------------------------------------------
-# Documents (user-scoped)
-# ------------------------------------------------------------------
+# Documents
 @app.route("/api/documents", methods=["GET"])
 def list_documents():
     uid = current_user_id()
@@ -122,7 +115,6 @@ def add_document():
     file = request.files.get("file")
 
     if file and file.filename:
-        # the file name is only used for the default title, never as a path on disk
         stem = Path(file.filename).stem
         filename = file.filename.lower()
 
@@ -166,9 +158,7 @@ def delete_document(doc_id: int):
     return jsonify({"error": "Document not found"}), 404
 
 
-# ------------------------------------------------------------------
-# Q&A (user-scoped)
-# ------------------------------------------------------------------
+# Q&A
 @app.route("/api/ask", methods=["POST"])
 def ask():
     uid = current_user_id()
@@ -190,9 +180,7 @@ def ask():
     })
 
 
-# ------------------------------------------------------------------
-# Conversation history (user-scoped)
-# ------------------------------------------------------------------
+# History
 @app.route("/api/history", methods=["GET"])
 def history():
     uid = current_user_id()
@@ -207,9 +195,7 @@ def history():
     return jsonify(history=kb.get_conversation_history(uid, session_id=session_id, limit=limit))
 
 
-# ------------------------------------------------------------------
 # Fallback UI
-# ------------------------------------------------------------------
 @app.route("/")
 def index():
     uid = current_user_id()
@@ -225,7 +211,6 @@ def index():
 
 
 if __name__ == "__main__":
-    # debug mode lets anyone who reaches the server run code, so it is off unless asked for
     app.run(
         debug=os.environ.get("FLASK_DEBUG") == "1",
         host=os.environ.get("HOST", "127.0.0.1"),

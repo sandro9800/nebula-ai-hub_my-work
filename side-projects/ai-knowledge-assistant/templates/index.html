@@ -1,156 +1,258 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Knowledge Assistant</title>
-<style>
-  body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
-  textarea, input { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-bottom: 1rem; border: 1px solid #ccc; border-radius: 6px; }
-  button { background: #2563eb; color: #fff; border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; }
-  button:hover { background: #1d4ed8; }
-  button.secondary { background: #6b7280; }
-  .source { font-size: 0.875rem; color: #666; margin-top: 0.5rem; }
-  .answer { white-space: pre-wrap; background: #fff; border-left: 3px solid #2563eb; padding: 0.75rem; margin-top: 0.5rem; }
-  .error { color: #b91c1c; }
-  .top { display: flex; justify-content: space-between; align-items: center; }
-  h1 { font-size: 1.5rem; margin-bottom: 1rem; }
-  label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Knowledge Assistant</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; min-height: 100vh; }
+        .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid #e0e0e0; }
+        h1 { font-size: 1.5rem; color: #333; }
+        .auth { display: flex; gap: 12px; align-items: center; }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.875rem; font-weight: 500; transition: background 0.2s; }
+        .btn-primary { background: #7c5cff; color: white; }
+        .btn-primary:hover { background: #6a49f0; }
+        .btn-secondary { background: #e0e0e0; color: #333; }
+        .btn-secondary:hover { background: #d0d0d0; }
+        .btn-danger { background: #ff6b6b; color: white; }
+        .btn-danger:hover { background: #e05555; }
+        input, textarea, select { padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 1rem; width: 100%; }
+        input:focus, textarea:focus, select:focus { outline: none; border-color: #7c5cff; box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.1); }
+        .form-group { margin-bottom: 16px; }
+        label { display: block; margin-bottom: 6px; font-weight: 500; color: #333; }
+        .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 24px; }
+        .card h2 { font-size: 1.125rem; margin-bottom: 16px; color: #333; }
+        .doc-list { list-style: none; }
+        .doc-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #f0f0f0; }
+        .doc-item:last-child { border-bottom: none; }
+        .doc-info { display: flex; flex-direction: column; gap: 4px; }
+        .doc-title { font-weight: 500; color: #333; }
+        .doc-meta { font-size: 0.75rem; color: #888; }
+        .chat-container { display: flex; flex-direction: column; gap: 16px; }
+        .message { padding: 16px; border-radius: 12px; max-width: 85%; }
+        .message.user { background: #7c5cff; color: white; align-self: flex-end; }
+        .message.assistant { background: white; border: 1px solid #e0e0e0; align-self: flex-start; }
+        .message .meta { font-size: 0.75rem; opacity: 0.7; margin-bottom: 8px; }
+        .message .content { white-space: pre-wrap; line-height: 1.5; }
+        .sources { margin-top: 12px; padding-top: 12px; border-top: 1px solid #f0f0f0; }
+        .source { font-size: 0.8rem; color: #666; padding: 4px 8px; background: #f9f9f9; border-radius: 4px; margin-bottom: 4px; }
+        .input-area { display: flex; gap: 12px; }
+        .input-area textarea { flex: 1; min-height: 60px; resize: vertical; }
+        .auth-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 100; }
+        .auth-modal.hidden { display: none; }
+        .auth-box { background: white; padding: 32px; border-radius: 16px; width: 100%; max-width: 400px; }
+        .auth-box h2 { margin-bottom: 24px; text-align: center; }
+        .auth-box .form-group { margin-bottom: 16px; }
+        .auth-box .btn { width: 100%; margin-top: 8px; }
+        .tab { display: flex; gap: 8px; margin-bottom: 16px; }
+        .tab button { flex: 1; padding: 10px; background: #f0f0f0; border: none; border-radius: 6px; cursor: pointer; }
+        .tab button.active { background: #7c5cff; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .empty { text-align: center; color: #888; padding: 40px; }
+        code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.875em; }
+        pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; overflow-x: auto; margin: 12px 0; }
+        pre code { background: none; padding: 0; }
+    </style>
 </head>
 <body>
-<div class="top">
-  <h1>🧠 Personal Knowledge Assistant</h1>
-  {% if authenticated %}
-  <div><span>{{ username }}</span> <button class="secondary" id="logoutBtn" type="button">Logout</button></div>
-  {% endif %}
-</div>
+    <div class="container">
+        <header>
+            <h1>📚 Personal Knowledge Assistant</h1>
+            <div class="auth">
+                {% if authenticated %}
+                    <span>Welcome, {{ username }}</span>
+                    <button class="btn btn-secondary" onclick="logout()">Logout</button>
+                {% else %}
+                    <button class="btn btn-primary" onclick="showAuth('login')">Login</button>
+                    <button class="btn btn-secondary" onclick="showAuth('register')">Register</button>
+                {% endif %}
+            </div>
+        </header>
 
-{% if not authenticated %}
-<section>
-  <h2>Login or register</h2>
-  <form id="authForm">
-    <label>Username</label>
-    <input type="text" name="username" required autocomplete="username">
-    <label>Password (at least 6 characters to register)</label>
-    <input type="password" name="password" required autocomplete="current-password">
-    <button type="submit">Login</button>
-    <button type="button" class="secondary" id="registerBtn">Register</button>
-    <p class="error" id="authMsg"></p>
-  </form>
-</section>
-{% else %}
-<section>
-  <h2>Add a document</h2>
-  <form id="addForm">
-    <label>Title</label>
-    <input type="text" name="title">
-    <label>Content (or upload a .txt, .md or .pdf file)</label>
-    <textarea name="content" rows="6"></textarea>
-    <input type="file" name="file" accept=".txt,.md,.pdf">
-    <button type="submit">Add</button>
-    <p class="error" id="addMsg"></p>
-  </form>
-</section>
+        {% if not authenticated %}
+            <div class="auth-modal" id="authModal">
+                <div class="auth-box">
+                    <div class="tab">
+                        <button class="active" onclick="switchTab('login')">Login</button>
+                        <button onclick="switchTab('register')">Register</button>
+                    </div>
+                    <div class="tab-content active" id="loginTab">
+                        <h2>Login</h2>
+                        <div class="form-group">
+                            <label>Username</label>
+                            <input type="text" id="loginUser" placeholder="Username">
+                        </div>
+                        <div class="form-group">
+                            <label>Password</label>
+                            <input type="password" id="loginPass" placeholder="Password">
+                        </div>
+                        <button class="btn btn-primary" onclick="doLogin()">Login</button>
+                    </div>
+                    <div class="tab-content" id="registerTab">
+                        <h2>Register</h2>
+                        <div class="form-group">
+                            <label>Username</label>
+                            <input type="text" id="regUser" placeholder="Username">
+                        </div>
+                        <div class="form-group">
+                            <label>Password (min 8 chars)</label>
+                            <input type="password" id="regPass" placeholder="Password">
+                        </div>
+                        <button class="btn btn-primary" onclick="doRegister()">Register</button>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="card">
+                <h2>📄 Your Documents</h2>
+                {% if documents %}
+                    <ul class="doc-list">
+                        {% for doc in documents %}
+                        <li class="doc-item">
+                            <div class="doc-info">
+                                <span class="doc-title">{{ doc.title }}</span>
+                                <span class="doc-meta">{{ doc.source_type }} • {{ doc.created_at[:10] }}</span>
+                            </div>
+                            <button class="btn btn-danger" onclick="deleteDoc({{ doc.id }})">Delete</button>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="empty">No documents yet. Add one below!</div>
+                {% endif %}
+            </div>
 
-<section>
-  <h2>Ask a question</h2>
-  <form id="askForm">
-    <label>Question</label>
-    <input type="text" name="query" placeholder="e.g. What did the meeting say about deadlines?" required>
-    <button type="submit">Ask</button>
-  </form>
-  <div id="result"></div>
-</section>
+            <div class="card">
+                <h2>➕ Add Document</h2>
+                <div class="form-group">
+                    <label>Title</label>
+                    <input type="text" id="docTitle" placeholder="Document title">
+                </div>
+                <div class="form-group">
+                    <label>Content (or upload file)</label>
+                    <textarea id="docContent" rows="6" placeholder="Paste your text here..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Or upload file (.txt, .md, .pdf)</label>
+                    <input type="file" id="docFile" accept=".txt,.md,.pdf">
+                </div>
+                <button class="btn btn-primary" onclick="addDoc()">Add Document</button>
+            </div>
 
-<section>
-  <h2>Documents</h2>
-  <ul id="docList">
-    {% for doc in documents %}
-      <li>[{{ doc.id }}] {{ doc.title }}</li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
+            <div class="card">
+                <h2>💬 Ask a Question</h2>
+                <div class="chat-container" id="chatContainer">
+                    <div class="empty" id="emptyChat">Start a conversation by asking a question below.</div>
+                </div>
+                <div class="input-area">
+                    <textarea id="queryInput" rows="2" placeholder="What would you like to know?"></textarea>
+                    <button class="btn btn-primary" style="align-self: flex-end;" onclick="askQuestion()">Ask</button>
+                </div>
+            </div>
+        {% endif %}
+    </div>
 
-<script>
-async function postJson(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  let data = {};
-  try { data = await res.json(); } catch (err) { /* not JSON */ }
-  return { ok: res.ok, data: data };
-}
-
-const authForm = document.getElementById('authForm');
-if (authForm) {
-  async function sendAuth(path) {
-    const form = new FormData(authForm);
-    const out = await postJson(path, { username: form.get('username'), password: form.get('password') });
-    if (out.ok) {
-      location.reload();
-    } else {
-      document.getElementById('authMsg').textContent = out.data.error || 'Something went wrong';
-    }
-  }
-  authForm.onsubmit = (e) => { e.preventDefault(); sendAuth('/api/auth/login'); };
-  document.getElementById('registerBtn').onclick = () => sendAuth('/api/auth/register');
-}
-
-const logoutBtn = document.getElementById('logoutBtn');
-if (logoutBtn) {
-  logoutBtn.onclick = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    location.reload();
-  };
-}
-
-const addForm = document.getElementById('addForm');
-if (addForm) {
-  addForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const msg = document.getElementById('addMsg');
-    msg.textContent = '';
-    const res = await fetch('/api/documents', { method: 'POST', body: new FormData(addForm) });
-    let data = {};
-    try { data = await res.json(); } catch (err) { /* not JSON */ }
-    if (res.ok) {
-      const li = document.createElement('li');
-      li.textContent = '[' + data.id + '] ' + data.title;
-      document.getElementById('docList').prepend(li);
-      addForm.reset();
-    } else {
-      msg.textContent = data.error || 'Failed to add document';
-    }
-  };
-}
-
-const askForm = document.getElementById('askForm');
-if (askForm) {
-  const sessionId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
-  askForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const box = document.getElementById('result');
-    box.textContent = 'Thinking...';
-    const query = new FormData(askForm).get('query');
-    const out = await postJson('/api/ask', { query: query, session_id: sessionId });
-    box.textContent = '';
-    const answer = document.createElement('div');
-    answer.className = 'answer';
-    // textContent (not innerHTML), so document text can never run as HTML
-    answer.textContent = out.ok ? out.data.answer : (out.data.error || 'Something went wrong');
-    box.appendChild(answer);
-    if (out.ok && out.data.sources && out.data.sources.length) {
-      const src = document.createElement('div');
-      src.className = 'source';
-      src.textContent = 'Sources: ' + out.data.sources.map((s) => '[' + s.id + '] ' + s.title).join(', ');
-      box.appendChild(src);
-    }
-  };
-}
-</script>
+    <script>
+        function showAuth(tab) {
+            document.getElementById('authModal').classList.remove('hidden');
+            switchTab(tab);
+        }
+        function hideAuth() {
+            document.getElementById('authModal').classList.add('hidden');
+        }
+        function switchTab(tab) {
+            document.querySelectorAll('.tab button').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelector(`.tab button[onclick="switchTab('${tab}')"]`).classList.add('active');
+            document.getElementById(`${tab}Tab`).classList.add('active');
+        }
+        async function api(path, options = {}) {
+            const res = await fetch(path, {
+                ...options,
+                headers: { 'Content-Type': 'application/json', ...options.headers },
+                credentials: 'include',
+            });
+            return res.json();
+        }
+        async function doLogin() {
+            const res = await api('/api/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({
+                    username: document.getElementById('loginUser').value,
+                    password: document.getElementById('loginPass').value,
+                }),
+            });
+            if (res.user_id) { hideAuth(); location.reload(); }
+            else alert(res.error || 'Login failed');
+        }
+        async function doRegister() {
+            const res = await api('/api/auth/register', {
+                method: 'POST',
+                body: JSON.stringify({
+                    username: document.getElementById('regUser').value,
+                    password: document.getElementById('regPass').value,
+                }),
+            });
+            if (res.user_id) { hideAuth(); location.reload(); }
+            else alert(res.error || 'Registration failed');
+        }
+        async function logout() {
+            await api('/api/auth/logout', { method: 'POST' });
+            location.reload();
+        }
+        async function addDoc() {
+            const title = document.getElementById('docTitle').value.trim();
+            const content = document.getElementById('docContent').value.trim();
+            const file = document.getElementById('docFile').files[0];
+            if (!title && !content && !file) return alert('Title and content or file required');
+            const form = new FormData();
+            form.append('title', title);
+            if (content) form.append('content', content);
+            if (file) form.append('file', file);
+            const res = await fetch('/api/documents', { method: 'POST', body: form, credentials: 'include' }).then(r => r.json());
+            if (res.id) { document.getElementById('docTitle').value = ''; document.getElementById('docContent').value = ''; document.getElementById('docFile').value = ''; location.reload(); }
+            else alert(res.error || 'Failed to add document');
+        }
+        async function deleteDoc(id) {
+            if (!confirm('Delete this document?')) return;
+            const res = await fetch(`/api/documents/${id}`, { method: 'DELETE', credentials: 'include' }).then(r => r.json());
+            if (res.ok) location.reload();
+            else alert(res.error || 'Failed to delete');
+        }
+        function renderMessage(role, content, sources = [], meta = '') {
+            const container = document.getElementById('chatContainer');
+            document.getElementById('emptyChat').style.display = 'none';
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            let sourcesHtml = '';
+            if (sources.length) {
+                sourcesHtml = '<div class="sources">' + sources.map(s => `<div class="source">📄 Doc #${s.document_id} (score: ${s.score?.toFixed(3) || 'N/A'})</div>`).join('') + '</div>';
+            }
+            div.innerHTML = `<div class="meta">${meta}</div><div class="content">${escapeHtml(content)}</div>${sourcesHtml}`;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+        function escapeHtml(text) {
+            return text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>');
+        }
+        async function askQuestion() {
+            const input = document.getElementById('queryInput');
+            const query = input.value.trim();
+            if (!query) return;
+            input.value = '';
+            renderMessage('user', query);
+            renderMessage('assistant', 'Thinking...', [], 'Assistant');
+            const res = await api('/api/ask', { method: 'POST', body: JSON.stringify({ query }) });
+            document.getElementById('chatContainer').lastChild.remove();
+            if (res.answer) renderMessage('assistant', res.answer, res.sources || [], 'Assistant');
+            else alert(res.error || 'Error');
+        }
+        document.getElementById('queryInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askQuestion(); }
+        });
+    </script>
 </body>
 </html>
