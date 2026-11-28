@@ -3,26 +3,39 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+*.egg-info/
+build/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Secrets
+# Secrets (keep the example files)
 .env
 .env.*
+!.env.example
 
 # Node
 node_modules/
 dist/
+.vite/
+.vercel/
+*.log
+*.tsbuildinfo
 
 # OS / editor
 .DS_Store
 Thumbs.db
+desktop.ini
 .vscode/
 .idea/
 
-# Local databases and uploads (generated)
+# Local databases, uploads and app data (generated)
 *.db
 *.db-wal
 *.db-shm
 uploads/
+data/
 
 # Test caches
 .pytest_cache/
