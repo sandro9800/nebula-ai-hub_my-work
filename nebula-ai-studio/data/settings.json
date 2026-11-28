@@ -1,0 +1,13 @@
+{
+  "provider": "nvidia",
+  "model": "nvidia/nemotron-3.5-bolt-e4b",
+  "persona": "Coder",
+  "custom_prompt": "",
+  "temperature": 1.5,
+  "max_tokens": 2048,
+  "appearance": "dark",
+  "image_model": "gpt-image-2",
+  "image_size": "1024x1024",
+  "image_quality": "low",
+  "image_style": "None"
+}
