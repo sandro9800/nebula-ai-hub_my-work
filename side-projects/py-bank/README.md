@@ -1,32 +1,37 @@
-# Py-Bank
+# PyBank
 
-A command-line banking app written in plain Python with SQLite. Users can register, log in, hold several accounts and transfer money to other users, with a full transaction history. Built as my main project while learning Python.
-
-It uses only the standard library, so there is nothing to install.
-
-> This is a learning/demo project, not real banking software. Every new account starts with 150.00 of demo money.
+A banking simulation learning project with SQLite persistence, proper password hashing, and atomic transactions.
 
 ## Features
 
-- Register and log in (passwords are hashed, input is hidden while typing)
-- Multiple accounts per user, each with its own balance
-- Transfers between any two accounts with an optional description and a confirmation step
-- Transaction history (incoming and outgoing), newest first
-- Type `back` at any transfer prompt to cancel
+- **User registration & login** with secure PBKDF2-SHA256 password hashing
+- **Multiple accounts per user** with unique names
+- **Money transfers** between accounts with atomic transactions
+- **Transaction history** with descriptions and timestamps
+- **Decimal-safe money handling** - all amounts stored as integer cents
+- **Input validation** for usernames, passwords, amounts, descriptions
+- **Console-based UI** with guided menus
 
-## Run it
+## Design Principles
 
-Requires Python 3.9 or newer.
+| Principle | Implementation |
+|-----------|----------------|
+| **No floating-point money** | All amounts stored as integer cents (`int`) |
+| **Secure passwords** | PBKDF2-HMAC-SHA256 with 600k iterations, per-user salt |
+| **Atomic transfers** | `BEGIN IMMEDIATE` transactions with row-level locking |
+| **No plain-text secrets** | Passwords never logged or stored in plain text |
+| **Timing-safe auth** | Dummy hash verification for non-existent users |
+| **SQLite WAL mode** | Concurrent readers, single writer |
+
+## Quick Start
 
 ```bash
-git clone https://github.com/sandro9800/Py-Bank.git
-cd Py-Bank
+cd side-projects/py-bank
+pip install -r requirements.txt  # only for tests
 python main.py
 ```
 
-The database file `bank.db` is created next to the program on first run. If you have a `bank.db` from an older version of this project, move or delete it first: the format changed (see below) and the program will tell you so.
-
-## Example session
+## Usage
 
 ```
 --- AUTH MENU ---
@@ -34,59 +39,91 @@ The database file `bank.db` is created next to the program on first run. If you 
 2. LOGIN
 3. QUIT
 > 1
-
+--- REGISTRATION MENU ---
+(leave the username empty to go back)
+enter username: alice
+enter password (min 8 characters): **********
 --- BANK MENU ---
 Welcome to pybank alice ^_^
 Balance: 150.00
+CHOOSE OPERATION YOU WISH TO PERFORM
 1. SHOW MY ACCOUNTS
 2. SHOW MY TRANSACTIONS
 3. MAKE TRANSACTION
 4. LOG OUT
 5. QUIT
 > 3
+--- TRANSFER MENU ---
+Your accounts:
+ID 1 - $150.00
+
+Type 'back' to return to the main menu at any prompt.
 
 From account ID: 1
 To account ID: 2
-You are transferring money to: bobby
-Amount: 25.50
+Amount: 50.00
+Description (optional, press enter to skip): lunch
 Confirm transfer? (yes/no): yes
 
-Transfer successful! $25.50 sent from account 1 to account 2.
+Transfer successful! $50.00 sent from account 1 to account 2.
 ```
 
-## How it works
-
-| File | Purpose |
-| ---- | ------- |
-| `bank.py` | All business rules and database access (`Bank` class) |
-| `menus.py` | Console menus and input handling |
-| `main.py` | Program entry point |
-| `tests/` | Unit tests for the banking logic |
-
-The UI never touches SQL: `menus.py` only calls methods on `Bank`, so the logic can be tested without a terminal.
-
-### Design decisions
-
-- **Passwords:** stored as salted PBKDF2-HMAC-SHA256 hashes (600,000 iterations), compared in constant time. Unknown users and wrong passwords produce the same error, and a failed login for an unknown user takes about as long as a real one.
-- **Money as integers:** balances and amounts are stored as integer cents, never floats, so there are no rounding errors. User input like `12.50` is parsed with `Decimal`, and `nan`, `inf`, negative numbers and more than 2 decimal places are rejected.
-- **Atomic transfers:** each transfer runs in a single `BEGIN IMMEDIATE` transaction. The balance check and the debit are one SQL statement (`UPDATE ... WHERE balance_cents >= ?`), so an account cannot be overdrawn, even by two programs using the same database file, and a failure rolls everything back.
-- **Rules live in the `Bank` class, not only in the UI:** negative amounts, transferring to the same account, spending from someone else's account and so on are rejected by `Bank.transfer` itself.
-- **Database constraints** as a second safety net: foreign keys, `CHECK (balance_cents >= 0)`, `CHECK (amount_cents > 0)`, unique usernames (case-insensitive).
-
-## Tests
+## Testing
 
 ```bash
-python -m unittest -v
+cd side-projects/py-bank
+pytest tests/ -v
 ```
 
-The tests cover registration and login, password hashing, amount parsing, transfers (including insufficient funds, other users' accounts and rollback) and transaction ordering.
+## Project Structure
 
-## Known limitations
+```
+py-bank/
+├── main.py              # Entry point
+├── requirements.txt     # pytest only
+├── pybank/
+│   ├── __init__.py      # Exports: Bank, BankError, format_cents, parse_amount, auth_menu, bank_menu
+│   ├── bank.py          # Core logic: users, accounts, transfers, transactions
+│   └── menus.py         # Console UI: registration, login, bank operations
+└── tests/
+    └── test_bank.py     # Unit tests for all functionality
+```
 
-- Single-machine console app; there is no network layer.
-- No account lockout after repeated failed logins.
-- No way to close accounts or change passwords yet.
+## Database Schema
+
+```sql
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    balance_cents INTEGER NOT NULL DEFAULT 15000 CHECK (balance_cents >= 0),
+    UNIQUE (name, user_id)
+);
+
+CREATE TABLE transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    src_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    dest_account_id INTEGER NOT NULL REFERENCES accounts(id),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    description TEXT NOT NULL DEFAULT 'personal transfer',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## Security Notes
+
+- **Learning project only** - not for real banking use
+- Passwords use 600k PBKDF2 iterations (configurable via `PBKDF2_ITERATIONS`)
+- Each user gets a default account with $150.00 demo money
+- Transfers validate ownership, balance, and positive amounts
+- All user inputs validated and sanitized
 
 ## License
 
-Released under the MIT License. See [LICENSE](LICENSE).
+MIT

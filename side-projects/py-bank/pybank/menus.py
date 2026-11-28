@@ -2,7 +2,7 @@
 
 from getpass import getpass
 
-from bank import BankError, format_cents, parse_amount
+from .bank import BankError, format_cents, parse_amount
 
 BACK_WORDS = ("back", "exit")
 
