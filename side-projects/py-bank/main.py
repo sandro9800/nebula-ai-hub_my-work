@@ -1,24 +1,22 @@
-"""PyBank entry point: python main.py"""
+#!/usr/bin/env python3
+"""PyBank - A simple banking simulation."""
 
-from bank import Bank
-from menus import auth_menu, bank_menu
+from pybank.bank import Bank
+from pybank.menus import auth_menu, bank_menu
 
 
 def main():
     with Bank() as bank:
-        try:
-            while True:
-                user = auth_menu(bank)
-                if user == "quit":
-                    break
-                if user is None:
-                    continue
-                if bank_menu(bank, user) == "quit":
-                    break
-        except (KeyboardInterrupt, EOFError):
-            print()
-        finally:
-            print("bye :)")
+        while True:
+            user = auth_menu(bank)
+            if user is None:
+                continue
+            if user == "quit":
+                break
+            result = bank_menu(bank, user)
+            if result == "quit":
+                break
+    print("\nGoodbye!")
 
 
 if __name__ == "__main__":

@@ -1,112 +1,118 @@
-# Personal Expense Tracker
+# Expense Tracker
 
-A beginner-friendly Python CLI app to record, list, delete, filter, summarize and export your personal spending. Data is saved to a local `expenses.json` file — no database or API key required.
+A simple CLI expense tracking application with JSON persistence, decimal-safe money handling, and rich terminal output.
 
 ## Features
 
-- **Add** an expense with amount, category, description, and optional date
-- **List** all expenses (newest first)
-- **Delete** an expense by ID
-- **Summary** of total spending and per-category breakdown
-- **Filter** expenses by category and/or date range
-- **Export** expenses to a CSV file
-- Input checks: the amount must be a positive number, category and description cannot be empty, dates must be real `YYYY-MM-DD` dates
-- If `expenses.json` ever gets damaged, it is kept as `expenses.json.bak` instead of being overwritten
-- Optional colorful output with the `rich` library
+- **Add expenses** with amount, category, description, and date
+- **List expenses** with optional filters (category, date range)
+- **Delete expenses** by ID
+- **Spending summary** with totals and per-category breakdown
+- **CSV export** for spreadsheet analysis
+- **Decimal-safe arithmetic** using Python's `Decimal` type
+- **Atomic JSON saves** via temp-file rename
+- **Corrupted file recovery** - backs up unreadable JSON automatically
+- **Rich terminal tables** (optional, falls back to plain text)
 
-## Getting Started
+## Quick Start
 
-### 1. Open the folder
 ```bash
 cd side-projects/expense-tracker
-```
-
-### 2. Run the app
-You only need Python 3.8+. No external packages required.
-
-```bash
-python tracker.py add 12.50 Food "Lunch with friend"
-python tracker.py add 45.00 Transport "Weekly bus pass"
-python tracker.py add 8.99 Coffee "Morning coffee"
-```
-
-### 3. List your expenses
-```bash
+pip install -r requirements.txt
+python tracker.py add 12.50 Food "Lunch with friends"
 python tracker.py list
-```
-
-Example output (plain text, without `rich`):
-```
-All Expenses
-ID   Date        Category      Amount    Description
-------------------------------------------------------------
-  ID 1   | 2026-11-03 | Food         | $12.50    | Lunch with friend
-  ID 2   | 2026-11-03 | Transport    | $45.00    | Weekly bus pass
-  ID 3   | 2026-11-03 | Coffee       | $8.99     | Morning coffee
-```
-
-### 4. See a summary
-```bash
 python tracker.py summary
-```
-
-### 5. Delete an expense
-```bash
-python tracker.py delete 2
+python tracker.py export expenses.csv
 ```
 
 ## Commands
 
-| Command | Usage | Description |
-|---------|-------|-------------|
-| `add` | `python tracker.py add <amount> <category> "<description>" [--date YYYY-MM-DD]` | Add a new expense |
-| `list` | `python tracker.py list` | Show all expenses |
-| `delete` | `python tracker.py delete <id>` | Remove an expense by ID |
-| `summary` | `python tracker.py summary` | Show totals and category breakdown |
-| `filter` | `python tracker.py filter [--category CAT] [--start YYYY-MM-DD] [--end YYYY-MM-DD]` | Show expenses matching filters |
-| `export` | `python tracker.py export <file.csv>` | Export all expenses to CSV |
+| Command | Description |
+|---------|-------------|
+| `add <amount> <category> <description> [--date YYYY-MM-DD]` | Add new expense |
+| `list [--category CAT] [--start-date YYYY-MM-DD] [--end-date YYYY-MM-DD]` | List expenses |
+| `delete <id>` | Delete expense by ID |
+| `summary` | Show total and per-category breakdown |
+| `export <file.csv>` | Export to CSV |
 
-### Optional: colorful output
-
-Install `rich` for prettier tables and colors:
+## Examples
 
 ```bash
-pip install rich
+# Add expenses
+python tracker.py add 25.00 Food "Team lunch"
+python tracker.py add 15.50 Transport "Uber to airport" --date 2026-01-15
+
+# List with filters
+python tracker.py list --category Food
+python tracker.py list --start-date 2026-01-01 --end-date 2026-01-31
+
+# Summary
+python tracker.py summary
+# Total expenses: 2
+# Total amount: $40.50
+# By category:
+#   Food: $25.00
+#   Transport: $15.50
+
+# Export
+python tracker.py export expenses.csv
 ```
 
-The app detects `rich` automatically and uses it if available. It works fine without it too.
+## Data Storage
 
-## Tests
+Expenses stored in `expenses.json` next to the script:
+
+```json
+[
+  {
+    "id": 1,
+    "amount": 25.0,
+    "category": "Food",
+    "description": "Team lunch",
+    "date": "2026-01-15"
+  }
+]
+```
+
+- **Atomic writes**: Uses temp file + rename to prevent corruption
+- **Auto-backup**: Corrupted JSON files are renamed to `.bak` before starting fresh
+- **Portable**: Data file stays with the script regardless of working directory
+
+## Money Handling
+
+- Uses Python's `Decimal` type for exact arithmetic
+- Amounts rounded to 2 decimal places (banker's rounding)
+- Stored as float in JSON for compatibility, but computed as Decimal
+- Validation: amounts must be > 0, max 2 decimal places
+
+## Testing
 
 ```bash
-python test_tracker.py
+cd side-projects/expense-tracker
+pytest test_tracker.py -v
 ```
-
-or, if you have `pytest` installed, just `pytest`.
 
 ## Project Structure
 
 ```
 expense-tracker/
-├── tracker.py        # The CLI application
-├── test_tracker.py   # Tests
-├── expenses.json     # Data file, created on the first `add` (this copy is sample data)
-├── expenses.csv      # Sample CSV export
-├── my_spending.csv   # Sample CSV export
-├── LICENSE.txt
-└── README.md         # This file
+├── tracker.py          # Main CLI + ExpenseTracker class
+├── test_tracker.py     # Unit tests
+├── requirements.txt    # rich (optional), pytest
+├── expenses.json       # Data file (created automatically)
+└── README.md
 ```
 
-The data file always lives next to `tracker.py`, so the commands work from any folder.
+## Design Decisions
 
-## Ideas to Extend It
-
-- Edit an existing expense
-- Monthly report and spending per month
-- Budgets per category with a warning when you go over
-- Import from a CSV file
-- Build a simple web interface with Flask or FastAPI
+| Decision | Rationale |
+|----------|-----------|
+| JSON storage | Simple, human-readable, no external deps |
+| Decimal for money | Avoids floating-point errors |
+| Atomic temp-file rename | Prevents data loss on crash/power loss |
+| Auto-backup corrupted files | Never silently lose user data |
+| Rich optional | Works without extra deps, prettier with them |
 
 ## License
 
-MIT — feel free to use, modify, and share.
+MIT

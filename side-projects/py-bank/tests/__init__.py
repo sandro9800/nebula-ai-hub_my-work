@@ -1,1 +1,1 @@
-# Test package for PyBank
+"""Tests package."""

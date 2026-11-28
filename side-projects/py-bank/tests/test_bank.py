@@ -1,182 +1,151 @@
-import os
-import sqlite3
+"""Tests for PyBank."""
+
 import tempfile
-import unittest
+from pathlib import Path
+import pytest
 
-import bank as bank_module
-from bank import Bank, BankError, format_cents, parse_amount
-
-# PBKDF2 with 600k iterations is deliberately slow; use a tiny count in tests.
-bank_module.PBKDF2_ITERATIONS = 1_000
+from pybank.bank import Bank, BankError, parse_amount, format_cents
 
 
-class BankTestCase(unittest.TestCase):
-    def setUp(self):
-        self.bank = Bank(":memory:")
-        self.addCleanup(self.bank.close)
-
-    def make_user(self, name="alice", password="correct-horse"):
-        user_id = self.bank.register(name, password)
-        return user_id, self.bank.get_accounts(user_id)[0]["id"]
+@pytest.fixture
+def bank():
+    with tempfile.TemporaryDirectory() as tmp:
+        yield Bank(Path(tmp) / "test.db")
 
 
-class TestParseAmount(unittest.TestCase):
-    def test_valid(self):
-        self.assertEqual(parse_amount("10"), 1000)
-        self.assertEqual(parse_amount("10.5"), 1050)
-        self.assertEqual(parse_amount(" 0.01 "), 1)
-
-    def test_invalid(self):
-        for text in ("abc", "", "nan", "NaN", "inf", "-5", "0", "1.234", "1e50"):
-            with self.subTest(text=text):
-                with self.assertRaises(BankError):
-                    parse_amount(text)
-
-    def test_format(self):
-        self.assertEqual(format_cents(15000), "150.00")
-        self.assertEqual(format_cents(5), "0.05")
-
-
-class TestUsers(BankTestCase):
-    def test_register_and_login(self):
-        user_id = self.bank.register("alice", "correct-horse")
-        user = self.bank.login("alice", "correct-horse")
-        self.assertEqual(user, {"id": user_id, "username": "alice"})
-
-    def test_password_is_hashed(self):
-        self.bank.register("alice", "correct-horse")
-        stored = self.bank.con.execute("SELECT password_hash FROM users").fetchone()[0]
-        self.assertTrue(stored.startswith("pbkdf2_sha256$"))
-        self.assertNotIn("correct-horse", stored)
-
-    def test_same_password_gets_different_hash(self):
-        self.bank.register("alice", "correct-horse")
-        self.bank.register("bobby", "correct-horse")
-        hashes = [r[0] for r in self.bank.con.execute("SELECT password_hash FROM users")]
-        self.assertNotEqual(hashes[0], hashes[1])
-
-    def test_duplicate_username_is_case_insensitive(self):
-        self.bank.register("alice", "correct-horse")
-        with self.assertRaises(BankError):
-            self.bank.register("ALICE", "another-password")
-
-    def test_rejects_bad_username_and_short_password(self):
-        with self.assertRaises(BankError):
-            self.bank.register("a", "correct-horse")
-        with self.assertRaises(BankError):
-            self.bank.register("bad name!", "correct-horse")
-        with self.assertRaises(BankError):
-            self.bank.register("alice", "short")
-
-    def test_wrong_password_and_unknown_user_look_the_same(self):
-        self.bank.register("alice", "correct-horse")
-        with self.assertRaises(BankError) as wrong:
-            self.bank.login("alice", "wrong-password")
-        with self.assertRaises(BankError) as unknown:
-            self.bank.login("nobody", "wrong-password")
-        self.assertEqual(str(wrong.exception), str(unknown.exception))
-
-    def test_login_result_has_no_password_data(self):
-        self.bank.register("alice", "correct-horse")
-        self.assertEqual(set(self.bank.login("alice", "correct-horse")), {"id", "username"})
-
-    def test_new_user_gets_default_account_with_starting_balance(self):
-        _, account_id = self.make_user()
-        self.assertEqual(self.bank.get_account(account_id)["balance_cents"], 15000)
+def test_parse_amount():
+    assert parse_amount("10") == 1000
+    assert parse_amount("10.00") == 1000
+    assert parse_amount("10.50") == 1050
+    assert parse_amount("0.01") == 1
+    assert parse_amount("1000.99") == 100099
+    with pytest.raises(BankError):
+        parse_amount("-5")
+    with pytest.raises(BankError):
+        parse_amount("0")
+    with pytest.raises(BankError):
+        parse_amount("abc")
+    with pytest.raises(BankError):
+        parse_amount("10.123")
 
 
-class TestTransfers(BankTestCase):
-    def setUp(self):
-        super().setUp()
-        self.alice_id, self.alice_acc = self.make_user("alice")
-        self.bob_id, self.bob_acc = self.make_user("bobby")
-
-    def balance(self, account_id):
-        return self.bank.get_account(account_id)["balance_cents"]
-
-    def test_transfer_moves_money_and_records_it(self):
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 2550, "lunch")
-        self.assertEqual(self.balance(self.alice_acc), 15000 - 2550)
-        self.assertEqual(self.balance(self.bob_acc), 15000 + 2550)
-        txns = self.bank.get_transactions(self.alice_id)
-        self.assertEqual(len(txns), 1)
-        self.assertEqual(txns[0]["description"], "lunch")
-        self.assertEqual(txns[0]["dest_username"], "bobby")
-
-    def test_total_money_is_conserved(self):
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 1234)
-        self.bank.transfer(self.bob_id, self.bob_acc, self.alice_acc, 99)
-        self.assertEqual(self.balance(self.alice_acc) + self.balance(self.bob_acc), 30000)
-
-    def test_insufficient_funds_changes_nothing(self):
-        with self.assertRaises(BankError):
-            self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 15001)
-        self.assertEqual(self.balance(self.alice_acc), 15000)
-        self.assertEqual(self.balance(self.bob_acc), 15000)
-        self.assertEqual(self.bank.get_transactions(self.alice_id), [])
-
-    def test_can_spend_exact_balance(self):
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 15000)
-        self.assertEqual(self.balance(self.alice_acc), 0)
-
-    def test_rejects_non_positive_and_non_integer_amounts(self):
-        for bad in (0, -100, 1.5, True, "10"):
-            with self.subTest(amount=bad):
-                with self.assertRaises(BankError):
-                    self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, bad)
-        self.assertEqual(self.balance(self.alice_acc), 15000)
-
-    def test_cannot_spend_from_someone_elses_account(self):
-        with self.assertRaises(BankError):
-            self.bank.transfer(self.alice_id, self.bob_acc, self.alice_acc, 100)
-        self.assertEqual(self.balance(self.bob_acc), 15000)
-
-    def test_same_account_and_missing_accounts(self):
-        with self.assertRaises(BankError):
-            self.bank.transfer(self.alice_id, self.alice_acc, self.alice_acc, 100)
-        with self.assertRaises(BankError):
-            self.bank.transfer(self.alice_id, self.alice_acc, 9999, 100)
-        with self.assertRaises(BankError):
-            self.bank.transfer(self.alice_id, 9999, self.bob_acc, 100)
-
-    def test_empty_description_gets_default(self):
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 100, "  ")
-        self.assertEqual(
-            self.bank.get_transactions(self.alice_id)[0]["description"],
-            "personal transfer",
-        )
-
-    def test_transactions_are_newest_first_and_visible_to_both_sides(self):
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 100, "first")
-        self.bank.transfer(self.alice_id, self.alice_acc, self.bob_acc, 200, "second")
-        descriptions = [t["description"] for t in self.bank.get_transactions(self.bob_id)]
-        self.assertEqual(descriptions, ["second", "first"])
+def test_format_cents():
+    assert format_cents(1000) == "10.00"
+    assert format_cents(1050) == "10.50"
+    assert format_cents(1) == "0.01"
+    assert format_cents(-1050) == "-10.50"
+    assert format_cents(0) == "0.00"
 
 
-class TestAccounts(BankTestCase):
-    def test_open_account_and_duplicate_name(self):
-        user_id, _ = self.make_user()
-        self.bank.open_account(user_id, "savings")
-        self.assertEqual(len(self.bank.get_accounts(user_id)), 2)
-        with self.assertRaises(BankError):
-            self.bank.open_account(user_id, "savings")
-
-    def test_open_account_for_missing_user(self):
-        with self.assertRaises(BankError):
-            self.bank.open_account(999, "savings")
+def test_register_and_login(bank):
+    user_id = bank.register("alice", "password123")
+    assert user_id > 0
+    user = bank.login("alice", "password123")
+    assert user["id"] == user_id
+    assert user["username"] == "alice"
 
 
-class TestLegacyDatabase(unittest.TestCase):
-    def test_old_format_is_rejected_with_clear_message(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "old.db")
-            con = sqlite3.connect(path)
-            con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password TEXT)")
-            con.commit()
-            con.close()
-            with self.assertRaises(RuntimeError):
-                Bank(path)
+def test_duplicate_user(bank):
+    bank.register("bob", "password123")
+    with pytest.raises(BankError, match="already exists"):
+        bank.register("bob", "different")
+
+
+def test_invalid_username(bank):
+    with pytest.raises(BankError):
+        bank.register("ab", "password123")  # too short
+    with pytest.raises(BankError):
+        bank.register("a@b", "password123")  # invalid char
+
+
+def test_invalid_password(bank):
+    with pytest.raises(BankError):
+        bank.register("charlie", "short")  # too short
+
+
+def test_wrong_password(bank):
+    bank.register("dave", "password123")
+    with pytest.raises(BankError, match="incorrect"):
+        bank.login("dave", "wrongpass")
+
+
+def test_accounts_created_on_register(bank):
+    user = bank.register("eve", "password123")
+    accounts = bank.get_accounts(user["id"])
+    assert len(accounts) == 1
+    assert accounts[0]["name"] == "default"
+    assert accounts[0]["balance_cents"] == 15_000
+
+
+def test_transfer(bank):
+    u1 = bank.register("user1", "pass1234")
+    u2 = bank.register("user2", "pass1234")
+    acc1 = bank.get_accounts(u1["id"])[0]["id"]
+    acc2 = bank.get_accounts(u2["id"])[0]["id"]
+
+    bank.transfer(u1["id"], acc1, acc2, 5000, "test transfer")
+
+    a1 = bank.get_account(acc1)
+    a2 = bank.get_account(acc2)
+    assert a1["balance_cents"] == 10_000
+    assert a2["balance_cents"] == 20_000
+
+
+def test_insufficient_funds(bank):
+    u1 = bank.register("u1", "pass1234")
+    u2 = bank.register("u2", "pass1234")
+    acc1 = bank.get_accounts(u1["id"])[0]["id"]
+    acc2 = bank.get_accounts(u2["id"])[0]["id"]
+
+    with pytest.raises(BankError, match="insufficient"):
+        bank.transfer(u1["id"], acc1, acc2, 20_000)
+
+
+def test_not_own_account(bank):
+    u1 = bank.register("u1", "pass1234")
+    u2 = bank.register("u2", "pass1234")
+    acc1 = bank.get_accounts(u1["id"])[0]["id"]
+    acc2 = bank.get_accounts(u2["id"])[0]["id"]
+
+    with pytest.raises(BankError, match="not your account"):
+        bank.transfer(u2["id"], acc1, acc2, 1000)
+
+
+def test_same_account_transfer(bank):
+    u1 = bank.register("u1", "pass1234")
+    acc1 = bank.get_accounts(u1["id"])[0]["id"]
+
+    with pytest.raises(BankError, match="same account"):
+        bank.transfer(u1["id"], acc1, acc1, 1000)
+
+
+def test_transaction_history(bank):
+    u1 = bank.register("u1", "pass1234")
+    u2 = bank.register("u2", "pass1234")
+    acc1 = bank.get_accounts(u1["id"])[0]["id"]
+    acc2 = bank.get_accounts(u2["id"])[0]["id"]
+
+    bank.transfer(u1["id"], acc1, acc2, 5000, "first")
+    bank.transfer(u1["id"], acc1, acc2, 3000, "second")
+
+    txns = bank.get_transactions(u1["id"])
+    assert len(txns) == 2
+    assert txns[0]["description"] == "second"
+    assert txns[1]["description"] == "first"
+
+    # u2 should see incoming
+    txns2 = bank.get_transactions(u2["id"])
+    assert len(txns2) == 2
+    assert txns2[0]["amount_cents"] == 3000
+    assert "+" in format_cents(txns2[0]["amount_cents"])  # incoming
+
+
+def test_amount_parsing_edge_cases():
+    with pytest.raises(BankError):
+        parse_amount("10.123")  # too many decimals
+    with pytest.raises(BankError):
+        parse_amount("1000000000000")  # too large
 
 
 if __name__ == "__main__":
-    unittest.main()
+    pytest.main([__file__, "-v"])

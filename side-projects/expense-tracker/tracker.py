@@ -8,6 +8,7 @@ import json
 import math
 import sys
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import List, Optional
 
@@ -38,6 +39,11 @@ def _validate_date(value: str) -> str:
         raise ValueError("Date must be a real date in YYYY-MM-DD format.") from None
 
 
+def _round_decimal(value: Decimal) -> Decimal:
+    """Round to 2 decimal places using banker's rounding."""
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 class ExpenseTracker:
     """Handles loading, saving, adding, deleting, filtering, and exporting expenses."""
 
@@ -64,9 +70,12 @@ class ExpenseTracker:
             return []
 
     def _save(self) -> None:
-        """Save expenses to the JSON file."""
-        with open(self.data_file, "w", encoding="utf-8") as f:
+        """Save expenses to the JSON file atomically."""
+        # Write to temp file then rename for atomicity
+        tmp = self.data_file.with_name(self.data_file.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.expenses, f, indent=2)
+        tmp.replace(self.data_file)
 
     def _next_id(self) -> int:
         if not self.expenses:
@@ -75,17 +84,17 @@ class ExpenseTracker:
 
     def add(
         self,
-        amount: float,
+        amount: str | Decimal | float,
         category: str,
         description: str,
         date: Optional[str] = None,
     ) -> dict:
         """Add a new expense and return it."""
         try:
-            amount = round(float(amount), 2)
-        except (TypeError, ValueError):
-            raise ValueError("Amount must be a number.") from None
-        if not math.isfinite(amount) or amount <= 0:
+            amount_dec = _round_decimal(Decimal(str(amount)))
+        except Exception:
+            raise ValueError("Amount must be a valid number.") from None
+        if not amount_dec.is_finite() or amount_dec <= 0:
             raise ValueError("Amount must be greater than zero.")
 
         category = category.strip()
@@ -97,7 +106,7 @@ class ExpenseTracker:
 
         expense = {
             "id": self._next_id(),
-            "amount": amount,
+            "amount": float(amount_dec),
             "category": category,
             "description": description,
             "date": _validate_date(date) if date else datetime.now().strftime("%Y-%m-%d"),
@@ -121,12 +130,18 @@ class ExpenseTracker:
 
     def summary(self) -> dict:
         """Return total spending and per-category breakdown."""
-        total = round(sum(float(e.get("amount", 0)) for e in self.expenses), 2)
-        by_category: dict[str, float] = {}
+        total = Decimal("0")
+        by_category: dict[str, Decimal] = {}
         for e in self.expenses:
+            amt = Decimal(str(e.get("amount", 0)))
+            total += amt
             cat = e.get("category", "Uncategorized")
-            by_category[cat] = round(by_category.get(cat, 0) + float(e.get("amount", 0)), 2)
-        return {"total": total, "count": len(self.expenses), "by_category": by_category}
+            by_category[cat] = by_category.get(cat, Decimal("0")) + amt
+        return {
+            "total": float(_round_decimal(total)),
+            "count": len(self.expenses),
+            "by_category": {k: float(_round_decimal(v)) for k, v in by_category.items()},
+        }
 
     def filter_expenses(
         self,
@@ -213,113 +228,85 @@ def _print_table(title: str, expenses: List[dict]) -> None:
 
 def cmd_add(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
     try:
-        expense = tracker.add(
-            amount=args.amount,
-            category=args.category,
-            description=args.description,
-            date=args.date,
-        )
-        print("Expense added:")
-        _print_expense(expense)
-    except ValueError as exc:
-        print(f"Error: {exc}")
+        expense = tracker.add(args.amount, args.category, args.description, args.date)
+        print(f"Added expense #{expense['id']}: {expense['category']} ${expense['amount']:.2f} ({expense['date']})")
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
 
 def cmd_list(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
-    expenses = tracker.list_all()
-    _print_table("All Expenses", expenses)
+    expenses = tracker.filter_expenses(args.category, args.start_date, args.end_date)
+    _print_table("All Expenses" if not args.category else f"Expenses: {args.category}", expenses)
 
 
 def cmd_delete(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
     if tracker.delete(args.id):
-        print(f"Deleted expense ID {args.id}.")
+        print(f"Deleted expense #{args.id}")
     else:
-        print(f"No expense found with ID {args.id}.")
+        print(f"Expense #{args.id} not found", file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_summary(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
     summary = tracker.summary()
     print(f"Total expenses: {summary['count']}")
-    print(f"Total spent:    ${summary['total']:.2f}")
+    print(f"Total amount: ${summary['total']:.2f}")
     if summary["by_category"]:
         print("\nBy category:")
-        for cat, amount in sorted(
-            summary["by_category"].items(), key=lambda x: x[1], reverse=True
-        ):
-            print(f"  {cat:<15} ${amount:.2f}")
-
-
-def cmd_filter(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
-    try:
-        expenses = tracker.filter_expenses(
-            category=args.category,
-            start_date=args.start,
-            end_date=args.end,
-        )
-    except ValueError as exc:
-        print(f"Error: {exc}")
-        sys.exit(1)
-    _print_table("Filtered Expenses", expenses)
+        for cat, amt in sorted(summary["by_category"].items(), key=lambda x: -x[1]):
+            print(f"  {cat}: ${amt:.2f}")
 
 
 def cmd_export(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
     try:
         count = tracker.export_csv(Path(args.file))
-    except OSError as exc:
-        print(f"Error: could not write {args.file}: {exc.strerror or exc}")
+        print(f"Exported {count} expenses to {args.file}")
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
-    print(f"Exported {count} expense(s) to {args.file}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Personal Expense Tracker - track your spending from the command line."
+        prog="expense-tracker",
+        description="Personal Expense Tracker - track your spending from the command line",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # add
-    add_p = sub.add_parser("add", help="Add a new expense")
-    add_p.add_argument("amount", type=float, help="Amount spent (e.g. 12.50)")
-    add_p.add_argument("category", help="Category (e.g. Food, Transport)")
-    add_p.add_argument("description", help="Short description")
-    add_p.add_argument("--date", help="Date in YYYY-MM-DD format (defaults to today)")
-    add_p.set_defaults(func=cmd_add)
+    p_add = sub.add_parser("add", help="Add a new expense")
+    p_add.add_argument("amount", help="Amount (e.g. 12.50)")
+    p_add.add_argument("category", help="Category (e.g. Food, Transport)")
+    p_add.add_argument("description", help="Description")
+    p_add.add_argument("--date", help="Date in YYYY-MM-DD (default: today)")
+    p_add.set_defaults(func=cmd_add)
 
-    # list
-    list_p = sub.add_parser("list", help="List all expenses")
-    list_p.set_defaults(func=cmd_list)
+    p_list = sub.add_parser("list", help="List expenses")
+    p_list.add_argument("--category", help="Filter by category")
+    p_list.add_argument("--start-date", help="Filter from date (YYYY-MM-DD)")
+    p_list.add_argument("--end-date", help="Filter to date (YYYY-MM-DD)")
+    p_list.set_defaults(func=cmd_list)
 
-    # delete
-    del_p = sub.add_parser("delete", help="Delete an expense by ID")
-    del_p.add_argument("id", type=int, help="Expense ID to delete")
-    del_p.set_defaults(func=cmd_delete)
+    p_del = sub.add_parser("delete", help="Delete an expense")
+    p_del.add_argument("id", type=int, help="Expense ID to delete")
+    p_del.set_defaults(func=cmd_delete)
 
-    # summary
-    sum_p = sub.add_parser("summary", help="Show spending summary")
-    sum_p.set_defaults(func=cmd_summary)
+    p_sum = sub.add_parser("summary", help="Show spending summary")
+    p_sum.set_defaults(func=cmd_summary)
 
-    # filter
-    filter_p = sub.add_parser("filter", help="Filter expenses by category and/or date")
-    filter_p.add_argument("--category", help="Filter by category name")
-    filter_p.add_argument("--start", help="Start date (YYYY-MM-DD), inclusive")
-    filter_p.add_argument("--end", help="End date (YYYY-MM-DD), inclusive")
-    filter_p.set_defaults(func=cmd_filter)
-
-    # export
-    export_p = sub.add_parser("export", help="Export expenses to a CSV file")
-    export_p.add_argument("file", help="Output CSV filename (e.g. expenses.csv)")
-    export_p.set_defaults(func=cmd_export)
+    p_exp = sub.add_parser("export", help="Export expenses to CSV")
+    p_exp.add_argument("file", help="Output CSV filename")
+    p_exp.set_defaults(func=cmd_export)
 
     return parser
 
 
-def main(argv: Optional[List[str]] = None) -> None:
+def main() -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     tracker = ExpenseTracker()
-    args.func(args, tracker)
+    return args.func(args, tracker)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -217,53 +217,37 @@ class Bank:
     def login(self, username: str, password: str) -> dict:
         row = self.con.execute(
             "SELECT id, username, password_hash FROM users WHERE username = ?",
-            ((username or "").strip(),),
+            (username.strip(),),
         ).fetchone()
-        if row is None:
-            _verify_password(password or "", _dummy_hash())
-            raise BankError("username or password incorrect")
-        if not _verify_password(password or "", row["password_hash"]):
-            raise BankError("username or password incorrect")
-        return {"id": row["id"], "username": row["username"]}
+        if row and _verify_password(password, row["password_hash"]):
+            return {"id": row["id"], "username": row["username"]}
+        # Timing-safe dummy verification for non-existent users
+        _verify_password(password, _dummy_hash())
+        raise BankError("incorrect username or password")
 
     # ----- accounts -----
-    def open_account(self, user_id: int, account_name: str) -> int:
-        account_name = (account_name or "").strip()
-        if not account_name or len(account_name) > MAX_ACCOUNT_NAME_LENGTH:
-            raise BankError(
-                f"account name must be 1-{MAX_ACCOUNT_NAME_LENGTH} characters"
-            )
-        try:
-            with self._transaction() as cur:
-                cur.execute("SELECT id FROM users WHERE id = ?", (user_id,))
-                if cur.fetchone() is None:
-                    raise BankError("user does not exist")
-                return self._insert_account(cur, user_id, account_name)
-        except sqlite3.IntegrityError:
-            raise BankError("account with this name already exists") from None
-
-    def get_accounts(self, user_id: int) -> list[sqlite3.Row]:
-        return self.con.execute(
-            "SELECT * FROM accounts WHERE user_id = ? ORDER BY id", (user_id,)
-        ).fetchall()
-
-    def get_account(self, account_id: int) -> sqlite3.Row | None:
-        return self.con.execute(
-            "SELECT * FROM accounts WHERE id = ?", (account_id,)
-        ).fetchone()
-
-    def get_username(self, account_id: int) -> str:
+    def get_account(self, account_id: int) -> dict | None:
         row = self.con.execute(
-            """
-            SELECT u.username FROM accounts a
-            JOIN users u ON u.id = a.user_id
-            WHERE a.id = ?
-            """,
+            "SELECT id, name, user_id, balance_cents FROM accounts WHERE id = ?",
             (account_id,),
         ).fetchone()
-        return row["username"] if row else "Unknown"
+        return dict(row) if row else None
 
-    # ----- transfers -----
+    def get_accounts(self, user_id: int) -> list[dict]:
+        rows = self.con.execute(
+            "SELECT id, name, balance_cents FROM accounts WHERE user_id = ? ORDER BY id",
+            (user_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_username(self, account_id: int) -> str | None:
+        row = self.con.execute(
+            "SELECT u.username FROM accounts a JOIN users u ON a.user_id = u.id WHERE a.id = ?",
+            (account_id,),
+        ).fetchone()
+        return row["username"] if row else None
+
+    # ----- transactions -----
     def transfer(
         self,
         user_id: int,
@@ -272,78 +256,68 @@ class Bank:
         amount_cents: int,
         description: str = DEFAULT_DESCRIPTION,
     ) -> None:
-        """Move money between accounts. Amounts are integer cents."""
-        if (
-            not isinstance(amount_cents, int)
-            or isinstance(amount_cents, bool)
-            or amount_cents <= 0
-        ):
-            raise BankError("amount must be a positive number of cents")
-        if amount_cents > MAX_AMOUNT_CENTS:
-            raise BankError("amount is too large")
         if src_account_id == dest_account_id:
             raise BankError("cannot transfer to the same account")
-        description = (description or "").strip() or DEFAULT_DESCRIPTION
         if len(description) > MAX_DESCRIPTION_LENGTH:
-            raise BankError(
-                f"description is too long (max {MAX_DESCRIPTION_LENGTH} characters)"
-            )
+            raise BankError("description too long")
+        if amount_cents <= 0:
+            raise BankError("amount must be positive")
 
         with self._transaction() as cur:
-            cur.execute("SELECT id FROM accounts WHERE id = ?", (dest_account_id,))
-            if cur.fetchone() is None:
-                raise BankError("destination account does not exist")
-
-            cur.execute(
-                "SELECT user_id FROM accounts WHERE id = ?", (src_account_id,)
-            )
-            src = cur.fetchone()
-            if src is None:
-                raise BankError("source account does not exist")
+            # Lock source account
+            src = cur.execute(
+                "SELECT id, user_id, balance_cents FROM accounts WHERE id = ?",
+                (src_account_id,),
+            ).fetchone()
+            if not src:
+                raise BankError("source account not found")
             if src["user_id"] != user_id:
-                raise BankError("source account does not belong to user")
-
-            # The WHERE clause makes the balance check and the debit one step.
-            cur.execute(
-                """
-                UPDATE accounts SET balance_cents = balance_cents - ?
-                WHERE id = ? AND balance_cents >= ?
-                """,
-                (amount_cents, src_account_id, amount_cents),
-            )
-            if cur.rowcount != 1:
+                raise BankError("not your account")
+            if src["balance_cents"] < amount_cents:
                 raise BankError("insufficient funds")
+
+            # Lock destination account
+            dest = cur.execute(
+                "SELECT id FROM accounts WHERE id = ?", (dest_account_id,)
+            ).fetchone()
+            if not dest:
+                raise BankError("destination account not found")
+
+            # Perform transfer
+            cur.execute(
+                "UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?",
+                (amount_cents, src_account_id),
+            )
             cur.execute(
                 "UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ?",
                 (amount_cents, dest_account_id),
             )
             cur.execute(
                 """
-                INSERT INTO transactions
-                    (src_account_id, dest_account_id, amount_cents, description)
+                INSERT INTO transactions (src_account_id, dest_account_id, amount_cents, description)
                 VALUES (?, ?, ?, ?)
                 """,
-                (src_account_id, dest_account_id, amount_cents, description),
+                (src_account_id, dest_account_id, amount_cents, description or DEFAULT_DESCRIPTION),
             )
 
-    def get_transactions(self, user_id: int) -> list[sqlite3.Row]:
-        """All transfers into or out of the user's accounts, newest first."""
-        return self.con.execute(
+    def get_transactions(self, user_id: int) -> list[dict]:
+        rows = self.con.execute(
             """
-            SELECT t.id, t.src_account_id, t.dest_account_id, t.amount_cents,
-                   t.description, t.created_at,
-                   sa.user_id  AS src_user_id,  su.username AS src_username,
-                   da.user_id  AS dest_user_id, du.username AS dest_username
+            SELECT t.id, t.amount_cents, t.description, t.created_at,
+                   sa.id as src_account_id, da.id as dest_account_id,
+                   su.username as src_username, du.username as dest_username,
+                   su.id as src_user_id, du.id as dest_user_id
             FROM transactions t
-            JOIN accounts sa ON sa.id = t.src_account_id
-            JOIN users    su ON su.id = sa.user_id
-            JOIN accounts da ON da.id = t.dest_account_id
-            JOIN users    du ON du.id = da.user_id
-            WHERE sa.user_id = ? OR da.user_id = ?
-            ORDER BY t.created_at DESC, t.id DESC
+            JOIN accounts sa ON t.src_account_id = sa.id
+            JOIN accounts da ON t.dest_account_id = da.id
+            JOIN users su ON sa.user_id = su.id
+            JOIN users du ON da.user_id = du.id
+            WHERE su.id = ? OR du.id = ?
+            ORDER BY t.created_at DESC
             """,
             (user_id, user_id),
         ).fetchall()
+        return [dict(row) for row in rows]
 
     def close(self) -> None:
         self.con.close()
