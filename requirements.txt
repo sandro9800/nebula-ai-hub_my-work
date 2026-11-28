@@ -1,4 +1,14 @@
-# Shared dependencies. Per-project dependencies live in each project's own requirements.txt.
+# Shared dependencies for the lectures and homeworks.
+# Install everything with:  pip install -r requirements.txt
+# Each side project keeps its own requirements.txt (see side-projects/<project>/).
 
 # lecture-02 (age from birth date)
-python-dateutil
+python-dateutil>=2.8
+
+# lecture-06 (multi-provider AI chat + image generator)
+openai>=1.50
+google-genai>=1.0
+python-dotenv>=1.0
+
+# tests (py-bank, ai-knowledge-assistant, expense-tracker)
+pytest>=7.0
