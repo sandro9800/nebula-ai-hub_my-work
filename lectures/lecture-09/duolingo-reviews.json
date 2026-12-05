@@ -1,0 +1,56 @@
+{
+  "product": "Duolingo",
+  "source": "https://www.reddit.com/r/duolingo/",
+  "reviews": [
+    {
+      "id": "DUO-01",
+      "text": "Duolingo now gets stuck after I finish a lesson.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1u2asq2/duolingo_gets_stuck_after_i_finish_a_lesson_am_i/"
+    },
+    {
+      "id": "DUO-02",
+      "text": "whenever I finish the lesson the app crashes before or during the ad.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1v1zx6j/bugged_lesson/"
+    },
+    {
+      "id": "DUO-03",
+      "text": "I'll be doing a lesson and I'm in the middle and suddenly I can't confirm my answer.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1wg0z5z/unresponsive_ui_midlesson/"
+    },
+    {
+      "id": "DUO-04",
+      "text": "After almost every lesson there’s a video ad followed by a subscription banner. It completely breaks focus.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1qmkxd9/ad_sucks/"
+    },
+    {
+      "id": "DUO-05",
+      "text": "Today, I watched 5, 15-second unskippable Duolingo ads for Super or Super Family Plan.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1xc2wgw/noticed_more_ads_today/"
+    },
+    {
+      "id": "DUO-06",
+      "text": "You use energy even on correct answers",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1ldb7m7/energy_has_ruined_the_experience/"
+    },
+    {
+      "id": "DUO-07",
+      "text": "Now, not even 24 hours later, I got charged about €130 for a yearly subscription!",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1vwxzwy/got_offered_a_free_trial_for_second_time_but_got/"
+    },
+    {
+      "id": "DUO-08",
+      "text": "If they advertise that they’ll notify users before the trial ends, they should actually do it.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1um4h0i/duolingo_promised_a_reminder_before_my_trial/"
+    },
+    {
+      "id": "DUO-09",
+      "text": "started learning spanish and i can't say but it's one of the best decisions i made lately.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1rr7ozq/best_habbit_i_learned_recently/"
+    },
+    {
+      "id": "DUO-10",
+      "text": "If you click on the notepad, it explains the grammar.",
+      "source_url": "https://www.reddit.com/r/duolingo/comments/1uwlgzw/duolingo_does_teach_grammar/"
+    }
+  ]
+}
