@@ -1,12 +1,12 @@
 # Side projects
 
-One folder per project. Copy `_project-template/` to start a new one.
+Each project lives in its own repository; the pages below describe it and link to the code.
 
 | Project | Idea | Status |
 |---------|------|--------|
-| `premiummchub` | Catalog of Minecraft clients, mods and macros with a public storefront and a password-protected admin panel (React, Vite, Vercel) | done |
-| `py-bank` | Command-line bank system: register and log in, accounts, transfers, SQLite storage, tests | done |
-| `ai-knowledge-assistant` | Personal RAG assistant: upload text/PDF documents, ask questions and get answers with sources (Flask, React, Ollama, Docker) | done |
-| `expense-tracker` | Command-line expense tracker: add, list, delete, filter, summarize and export spending to CSV | done |
-| `premium-mc-hub` | Minecraft server listing and voting platform (React, TypeScript, Vercel, Upstash) | in progress |
-| `nebula-ai-studio` | Desktop GUI and terminal CLI for multi-provider AI chat and image generation (lecture-06 rebuilt) | done |
+| [premiummchub](premiummchub.md) | Catalog of Minecraft clients, mods and macros with admin panel | done |
+| [py-bank](py-bank.md) | Command-line bank system with SQLite and tests | done |
+| [ai-knowledge-assistant](ai-knowledge-assistant.md) | Personal RAG assistant (Flask, React, Ollama, Docker) | done |
+| [expense-tracker](expense-tracker.md) | Command-line expense tracker with CSV export | done |
+| [premium-mc-hub](premium-mc-hub/) | Minecraft server listing and voting platform | in progress |
+| [nebula-ai-studio](nebula-ai-studio/) | Desktop GUI and CLI for multi-provider AI chat and image generation | done |
