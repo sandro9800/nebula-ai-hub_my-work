@@ -1,0 +1,14 @@
+{
+  "currency": "GEL",
+  "delivery_fee": 4,
+  "items": [
+    {"id": "margherita_25", "name": "მარგარიტა", "size": "25 სმ", "category": "pizza", "price": 15, "vegetarian": true},
+    {"id": "margherita_35", "name": "მარგარიტა", "size": "35 სმ", "category": "pizza", "price": 22, "vegetarian": true},
+    {"id": "pepperoni_25", "name": "პეპერონი", "size": "25 სმ", "category": "pizza", "price": 18, "vegetarian": false},
+    {"id": "pepperoni_35", "name": "პეპერონი", "size": "35 სმ", "category": "pizza", "price": 26, "vegetarian": false},
+    {"id": "veggie_25", "name": "ბოსტნეულის პიცა", "size": "25 სმ", "category": "pizza", "price": 16, "vegetarian": true},
+    {"id": "cola", "name": "კოლა", "size": "330 მლ", "category": "drink", "price": 4, "vegetarian": true},
+    {"id": "water", "name": "წყალი", "size": "500 მლ", "category": "drink", "price": 3, "vegetarian": true},
+    {"id": "breadsticks", "name": "პურის ჩხირები", "size": "1 პორცია", "category": "side", "price": 5, "vegetarian": true}
+  ]
+}
