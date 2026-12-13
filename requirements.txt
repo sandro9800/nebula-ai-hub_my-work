@@ -5,10 +5,13 @@
 # lecture-02 (age from birth date)
 python-dateutil>=2.8
 
-# lecture-06 (multi-provider AI chat + image generator)
+# lecture-06 (multi-provider AI chat + image generator), lecture-07 (chat memory), lecture-08 (structured outputs), lecture-10 (function calling)
 openai>=1.50
 google-genai>=1.0
 python-dotenv>=1.0
+
+# lecture-08 (pydantic models for structured outputs)
+pydantic>=2.0
 
 # tests (py-bank, ai-knowledge-assistant, expense-tracker)
 pytest>=7.0

@@ -39,3 +39,7 @@ data/
 
 # Test caches
 .pytest_cache/
+
+# Output files created by lecture-09
+lectures/lecture-09/report.json
+lectures/lecture-09/priority_rationale.txt
