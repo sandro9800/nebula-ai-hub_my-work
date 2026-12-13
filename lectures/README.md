@@ -14,3 +14,4 @@ Copy `_template/` to start a new one.
 | 07 | Chat memory and system prompt (customer-support bot) | in progress |
 | 08 | Structured outputs with pydantic, chain of thought, theater ticket chatbot | in progress |
 | 09 | Product feedback analyst: group Duolingo reviews and pick priorities with the NVIDIA API | in progress |
+| 10 | Function calling (tools) with the OpenAI Responses API: horoscope example | in progress |

@@ -24,7 +24,7 @@ pip install -r requirements.txt
 ```
 
 - The root `requirements.txt` covers the lectures and homeworks. Each side project has its own `requirements.txt`, so install those from inside the project folder.
-- Lectures that call AI providers (lecture-06 to lecture-09) read their API keys from a local `.env` file, which is git-ignored. Copy `.env.example` where one exists and fill in your keys.
+- Lectures that call AI providers (lecture-06 to lecture-10) read their API keys from a local `.env` file, which is git-ignored. Copy `.env.example` where one exists and fill in your keys.
 
 ## Structure
 
@@ -42,7 +42,7 @@ nebula-ai-hub_my-work/
 ├── lectures/           # lecture code + notes, one folder per lecture
 │   ├── README.md       # table of all lectures
 │   ├── _template/
-│   └── lecture-01/ ... lecture-09/
+│   └── lecture-01/ ... lecture-10/
 ├── side-projects/      # personal projects (a code folder, or a page that links to its own repo)
 │   ├── README.md       # table of all projects
 │   ├── nebula-ai-studio/
